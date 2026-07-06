@@ -1,0 +1,173 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN  // Büro Müdürü
+  LAWYER // Avukat
+}
+
+enum ClientType {
+  INDIVIDUAL // Gerçek Kişi
+  COMPANY    // Tüzel Kişi
+}
+
+enum CaseType {
+  HUKUK
+  CEZA
+  ICRA
+  IDARE
+  IS
+  AILE
+  TICARET
+  DANISMANLIK
+  DIGER
+}
+
+enum CaseStatus {
+  OPEN      // Açık
+  CLOSED    // Kapalı
+  SUSPENDED // Beklemede
+}
+
+enum EventType {
+  DURUSMA  // Duruşma
+  KESIF    // Keşif
+  TOPLANTI // Toplantı
+  SURE     // Süre (son gün)
+  DIGER
+}
+
+enum TaskStatus {
+  PENDING     // Bekliyor
+  IN_PROGRESS // Devam Ediyor
+  DONE        // Tamamlandı
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+model User {
+  id         String     @id @default(cuid())
+  name       String
+  email      String     @unique
+  password   String
+  role       Role       @default(LAWYER)
+  active     Boolean    @default(true)
+  cases      Case[]
+  tasks      Task[]
+  notes      CaseNote[]
+  activities Activity[]
+  documents  Document[]
+  createdClients Client[] @relation("ClientCreator")
+  createdAt  DateTime   @default(now())
+}
+
+model Client {
+  id          String     @id @default(cuid())
+  name        String
+  type        ClientType @default(INDIVIDUAL)
+  phone       String?
+  email       String?
+  address     String?
+  identNo     String? // TC Kimlik No / Vergi No
+  notes       String?
+  mtFlag      Boolean    @default(false) // MT * — büro müdürüne (Mustafa Tetik) ait/görünür
+  createdById String? // Müvekkili oluşturan kullanıcı; işaretsiz müvekkiller yalnız ona görünür
+  createdBy   User?      @relation("ClientCreator", fields: [createdById], references: [id])
+  cases       Case[]
+  createdAt   DateTime   @default(now())
+}
+
+model Case {
+  id          String     @id @default(cuid())
+  fileNo      String     @unique // Büro dosya numarası, örn: 2026/0001
+  title       String
+  type        CaseType   @default(HUKUK)
+  status      CaseStatus @default(OPEN)
+  court       String? // Mahkeme adı
+  courtCaseNo String? // Mahkeme esas no
+  uyapNo      String? // UYAP dosya numarası
+  description String?
+  clientId    String
+  client      Client     @relation(fields: [clientId], references: [id])
+  lawyerId    String
+  lawyer      User       @relation(fields: [lawyerId], references: [id])
+  events      Event[]
+  tasks       Task[]
+  caseNotes   CaseNote[]
+  documents   Document[]
+  openedAt    DateTime   @default(now())
+  closedAt    DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+}
+
+model Event {
+  id          String    @id @default(cuid())
+  type        EventType @default(DURUSMA)
+  date        DateTime
+  location    String?
+  description String?
+  completed   Boolean   @default(false)
+  caseId      String
+  case        Case      @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+}
+
+model Task {
+  id          String       @id @default(cuid())
+  title       String
+  description String?
+  dueDate     DateTime?
+  status      TaskStatus   @default(PENDING)
+  priority    TaskPriority @default(MEDIUM)
+  caseId      String?
+  case        Case?        @relation(fields: [caseId], references: [id], onDelete: SetNull)
+  assigneeId  String
+  assignee    User         @relation(fields: [assigneeId], references: [id])
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+model CaseNote {
+  id        String   @id @default(cuid())
+  content   String
+  caseId    String
+  case      Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  createdAt DateTime @default(now())
+}
+
+model Document {
+  id         String   @id @default(cuid())
+  name       String // Orijinal dosya adı
+  storedName String   @unique // Diskteki ad
+  size       Int
+  mimeType   String
+  caseId     String
+  case       Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  uploaderId String
+  uploader   User     @relation(fields: [uploaderId], references: [id])
+  createdAt  DateTime @default(now())
+}
+
+model Activity {
+  id           String   @id @default(cuid())
+  action       String // Yapılan işlem açıklaması
+  entity       String // dosya | müvekkil | görev | duruşma | kullanıcı | not
+  entityId     String?
+  adminVisible Boolean  @default(true) // Özel (MT olmayan) müvekkil işlemleri müdüre gösterilmez
+  userId       String
+  user         User     @relation(fields: [userId], references: [id])
+  createdAt    DateTime @default(now())
+}
